@@ -9,7 +9,8 @@ class Settings(BaseSettings):
     APP_PORT: int = 8000
 
     DATABASE_URL: str
-    SENTINEL_API_BASE_URL: Optional[str] = None
+    # Sentinel API Configuration
+    SENTINEL_API_BASE_URL: str = "https://live.corp8.cloud"
 
     model_config = SettingsConfigDict(
         env_file=".env",
