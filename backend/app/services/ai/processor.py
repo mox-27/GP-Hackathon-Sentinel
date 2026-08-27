@@ -5,7 +5,13 @@ from typing import Optional
 from app.services.streaming.queue import FrameQueue
 from app.services.ai.detector import YOLODetector
 from app.services.ai.models import AIResult
+from app.services.ai.anpr.detector import YOLOPlateDetector
+from app.services.ai.anpr.preprocessor import PlatePreprocessor
+from app.services.ai.anpr.ocr import EasyOCREngine
+from app.services.ai.anpr.normalizer import PlateNormalizer
+from app.services.ai.anpr.models import ANPRObservation
 from app.core.config import settings
+import uuid
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -18,6 +24,13 @@ class AIProcessor:
         self.camera_id = camera_id
         self.queue = queue
         self.detector = YOLODetector()
+        
+        # ANPR Pipeline
+        self.plate_detector = YOLOPlateDetector()
+        self.preprocessor = PlatePreprocessor()
+        self.ocr_engine = EasyOCREngine()
+        self.normalizer = PlateNormalizer()
+        
         self.target_fps = settings.AI_INFERENCE_FPS
         self.frame_interval = 1.0 / self.target_fps if self.target_fps > 0 else 0
         self.running = False
@@ -49,6 +62,8 @@ class AIProcessor:
         try:
             # We must load it in thread since it's blocking
             await asyncio.to_thread(self.detector.load)
+            await asyncio.to_thread(self.plate_detector.load)
+            await asyncio.to_thread(self.ocr_engine.load)
         except Exception as e:
             logger.error(f"AI load failed for {self.camera_id}: {e}")
             # If load fails, we still loop to consume queue and avoid memory leaks
@@ -81,8 +96,59 @@ class AIProcessor:
                 )
                 
                 # TODO: Dispatch AIResult to downstream Event bus or ANPR phase
-                active = len([t for t in tracks if t.state == 'ACTIVE'])
-                logger.info(f"AI [{self.camera_id}] processed frame {frame.frame_number}. Detections: {len(detections)}. Active tracks: {active}")
+                active_tracks = [t for t in tracks if t.state == 'ACTIVE']
+                logger.info(f"AI [{self.camera_id}] processed frame {frame.frame_number}. Detections: {len(detections)}. Active tracks: {len(active_tracks)}")
+                
+                # --- ANPR Pipeline ---
+                for track in active_tracks:
+                    bbox = track.current_bbox
+                    
+                    x1 = max(0, bbox.x1)
+                    y1 = max(0, bbox.y1)
+                    x2 = min(frame.data.shape[1], bbox.x2)
+                    y2 = min(frame.data.shape[0], bbox.y2)
+                    
+                    if x2 <= x1 or y2 <= y1:
+                        continue
+                        
+                    vehicle_crop = frame.data[y1:y2, x1:x2]
+                    
+                    plate_bbox, plate_conf = await asyncio.to_thread(self.plate_detector.detect, vehicle_crop)
+                    # DEBUG LOG
+                    logger.info(f"ANPR [{self.camera_id}] Track {track.track_id} - Plate Detect Conf: {plate_conf}")
+                    
+                    if plate_bbox and plate_conf >= 0.1:
+                        px1 = max(0, plate_bbox.x1)
+                        py1 = max(0, plate_bbox.y1)
+                        px2 = min(vehicle_crop.shape[1], plate_bbox.x2)
+                        py2 = min(vehicle_crop.shape[0], plate_bbox.y2)
+                        
+                        plate_crop = vehicle_crop[py1:py2, px1:px2]
+                        processed = self.preprocessor.process(plate_crop)
+                        
+                        raw_text, ocr_conf = await asyncio.to_thread(self.ocr_engine.recognize, processed)
+                        # DEBUG LOG
+                        logger.info(f"ANPR [{self.camera_id}] Track {track.track_id} - Raw OCR: '{raw_text}' (Conf: {ocr_conf:.2f})")
+                        
+                        norm_text, validation = self.normalizer.normalize(raw_text)
+                        
+                        # We will log the ANPRObservation even if validation is INVALID for debugging
+                        obs = ANPRObservation(
+                            observation_id=str(uuid.uuid4()),
+                            camera_id=self.camera_id,
+                            stream_session_id=frame.stream_session_id,
+                            track_id=track.track_id,
+                            timestamp=frame.timestamp,
+                            raw_plate_text=raw_text,
+                            normalized_plate_text=norm_text,
+                            plate_validation=validation,
+                            plate_detection_confidence=plate_conf,
+                            ocr_confidence=ocr_conf,
+                            association_confidence=1.0,
+                            plate_bounding_box=plate_bbox,
+                            model_version="easyocr-v1"
+                        )
+                        logger.info(f"ANPR [{self.camera_id}] Track {track.track_id}: {norm_text} ({validation.value}) OCR:{ocr_conf:.2f} Plate:{plate_conf:.2f}")
                     
             except asyncio.CancelledError:
                 break
