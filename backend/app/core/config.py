@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     # Sentinel API Configuration
     SENTINEL_API_BASE_URL: str = "https://live.corp8.cloud"
 
+    # Streaming Configuration
+    MAX_STREAM_WORKERS: int = 5
+    STREAM_QUEUE_SIZE: int = 30
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
