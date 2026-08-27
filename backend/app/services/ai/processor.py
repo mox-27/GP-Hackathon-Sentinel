@@ -10,6 +10,7 @@ from app.services.ai.anpr.preprocessor import PlatePreprocessor
 from app.services.ai.anpr.ocr import EasyOCREngine
 from app.services.ai.anpr.normalizer import PlateNormalizer
 from app.services.ai.anpr.models import ANPRObservation
+from app.services.intelligence.processor import event_processor
 from app.core.config import settings
 import uuid
 
@@ -149,6 +150,18 @@ class AIProcessor:
                             model_version="easyocr-v1"
                         )
                         logger.info(f"ANPR [{self.camera_id}] Track {track.track_id}: {norm_text} ({validation.value}) OCR:{ocr_conf:.2f} Plate:{plate_conf:.2f}")
+                        
+                        if validation.value != "INVALID":
+                            await event_processor.dispatch({
+                                "track_id": track.track_id,
+                                "plate_text": norm_text,
+                                "plate_confidence": plate_conf,
+                                "camera_id": self.camera_id,
+                                "stream_session_id": frame.stream_session_id,
+                                "class_name": track.label if hasattr(track, "label") else "vehicle",
+                                "detection_confidence": getattr(track, "confidence", 0.0),
+                                "plate_detection_confidence": plate_conf
+                            })
                     
             except asyncio.CancelledError:
                 break
