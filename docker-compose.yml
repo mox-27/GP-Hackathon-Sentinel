@@ -15,6 +15,13 @@ services:
     depends_on:
       - db
     restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
   db:
     image: postgis/postgis:15-3.3
