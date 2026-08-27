@@ -3,6 +3,7 @@ import logging
 from typing import Dict
 from app.services.streaming.worker import CameraWorker
 from app.services.streaming.models import AggregateHealthState, WorkerState
+from app.services.ai.processor import AIProcessor
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -10,6 +11,7 @@ logger = logging.getLogger(__name__)
 class StreamManager:
     def __init__(self):
         self.workers: Dict[str, CameraWorker] = {}
+        self.processors: Dict[str, AIProcessor] = {}
         self.state = AggregateHealthState.STOPPED
         self._shutdown_event = asyncio.Event()
 
@@ -29,9 +31,18 @@ class StreamManager:
         worker = CameraWorker(camera_id, rtsp_url)
         self.workers[camera_id] = worker
         self.state = self._evaluate_health()
+        
+        processor = AIProcessor(camera_id, worker.queue)
+        self.processors[camera_id] = processor
+        
         worker.start()
+        processor.start()
 
     async def stop_camera(self, camera_id: str):
+        if camera_id in self.processors:
+            await self.processors[camera_id].stop()
+            del self.processors[camera_id]
+            
         if camera_id in self.workers:
             worker = self.workers[camera_id]
             await worker.stop()
@@ -43,6 +54,10 @@ class StreamManager:
         self._shutdown_event.set()
         self.state = AggregateHealthState.STOPPING
         
+        processor_stop_tasks = [p.stop() for p in self.processors.values()]
+        if processor_stop_tasks:
+            await asyncio.wait(processor_stop_tasks, timeout=5.0)
+            
         stop_tasks = [worker.stop() for worker in self.workers.values()]
         if stop_tasks:
             # Wait for all workers to shut down cooperatively with a hard timeout of 10 seconds
@@ -50,6 +65,7 @@ class StreamManager:
             if pending:
                 logger.error(f"{len(pending)} workers failed to shut down within timeout.")
                 
+        self.processors.clear()
         self.workers.clear()
         self.state = AggregateHealthState.STOPPED
         logger.info("StreamManager shutdown complete.")

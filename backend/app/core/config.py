@@ -15,6 +15,12 @@ class Settings(BaseSettings):
     # Streaming Configuration
     MAX_STREAM_WORKERS: int = 5
     STREAM_QUEUE_SIZE: int = 30
+    
+    # AI Detection
+    AI_MODEL_PATH: str = "yolov8n.pt"
+    AI_DEVICE: str = "cpu"
+    AI_CONFIDENCE_THRESHOLD: float = 0.40
+    AI_INFERENCE_FPS: int = 5
 
     model_config = SettingsConfigDict(
         env_file=".env",
