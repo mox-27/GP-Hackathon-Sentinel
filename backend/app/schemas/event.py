@@ -7,7 +7,7 @@ class IntelligenceEventResponse(BaseModel):
     event_type: str
     camera_id: str
     stream_session_id: Optional[str] = None
-    track_id: Optional[int] = None
+    track_id: Optional[str] = None
     timestamp: datetime
     source: str
     payload: Dict[str, Any]

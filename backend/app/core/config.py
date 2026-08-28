@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     
     # AI Detection
     AI_MODEL_PATH: str = "yolov8n.pt"
+    AI_PLATE_MODEL_PATH: str = "indian_plate_yolov8.pt"
     AI_DEVICE: str = "cpu"
     AI_CONFIDENCE_THRESHOLD: float = 0.40
     AI_INFERENCE_FPS: int = 5

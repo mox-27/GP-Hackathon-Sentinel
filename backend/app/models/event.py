@@ -11,7 +11,7 @@ class VehicleObservation(Base):
     observation_id = Column(String, primary_key=True, index=True)
     camera_id = Column(String, index=True)
     stream_session_id = Column(String, index=True)
-    track_id = Column(Integer, index=True)
+    track_id = Column(String, index=True)
     timestamp = Column(DateTime(timezone=True), index=True)
     
     vehicle_class = Column(String, nullable=True)
@@ -36,7 +36,7 @@ class IntelligenceEvent(Base):
     event_type = Column(String, index=True)
     camera_id = Column(String, index=True)
     stream_session_id = Column(String, index=True)
-    track_id = Column(Integer, nullable=True)
+    track_id = Column(String, nullable=True)
     timestamp = Column(DateTime(timezone=True), index=True)
     
     source = Column(String) # e.g. "ANPR", "CORRELATOR"

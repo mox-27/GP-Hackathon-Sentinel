@@ -4,7 +4,9 @@ import cv2
 import numpy as np
 import logging
 from typing import Tuple, Optional
+from typing import Tuple, Optional
 from app.services.ai.models import BoundingBox
+from app.core.config import settings
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -18,8 +20,8 @@ class PlateDetectorModel(abc.ABC):
         pass
 
 class YOLOPlateDetector(PlateDetectorModel):
-    def __init__(self, model_path: str = "indian_plate_yolov8.pt"):
-        self.model_path = model_path
+    def __init__(self, model_path: Optional[str] = None):
+        self.model_path = model_path or settings.AI_PLATE_MODEL_PATH
         self.model = None
         self.loaded = False
         self.mock_mode = False
