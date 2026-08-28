@@ -7,6 +7,7 @@ from typing import Dict, Any
 
 from app.core.database import AsyncSessionLocal
 from app.repositories.event import EventRepository
+from app.repositories.investigation import InvestigationRepository
 from app.models.event import VehicleObservation, IntelligenceEvent
 from app.services.intelligence.deduplicator import Deduplicator
 from app.services.intelligence.correlation import CrossCameraCorrelator
@@ -103,6 +104,28 @@ class EventProcessor:
         await self.repo.save_event(obs_event)
         logger.info(f"[Intelligence] Emitted VEHICLE_OBSERVED for plate {normalized} on Camera {camera_id}")
         
+        # 3.5 Watchlist Matching
+        try:
+            async with AsyncSessionLocal() as session:
+                inv_repo = InvestigationRepository(session)
+                matches = await inv_repo.get_active_watchlist_matches(normalized)
+                if matches:
+                    recent = await inv_repo.get_recent_alerts_for_plate(normalized)
+                    if not recent or (dt_now - recent[0].timestamp).total_seconds() > 300:
+                        for match in matches:
+                            await inv_repo.create_alert(
+                                rule_id="RULE-WATCHLIST-MATCH",
+                                event_id=event_id,
+                                severity="HIGH",
+                                message=f"Watchlist match for plate {normalized}",
+                                plate=normalized,
+                                camera=camera_id,
+                                confidence=confidence
+                            )
+                            logger.warning(f"[Intelligence] 🚨 WATCHLIST ALERT GENERATED: {normalized} on Camera {camera_id}")
+        except Exception as e:
+            logger.error(f"[Intelligence] Watchlist matching failed: {e}")
+            
         # 4. Cross-Camera Correlation
         correlation_result = self.correlator.check_correlation(normalized, camera_id, current_time)
         if correlation_result:
