@@ -22,14 +22,9 @@ class PlatePreprocessor:
             
         resized = cv2.resize(crop, (new_w, self.target_height), interpolation=cv2.INTER_CUBIC)
         
-        # Grayscale
-        gray = cv2.cvtColor(resized, cv2.COLOR_BGR2GRAY)
+        # We previously applied Grayscale, CLAHE, and Denoising here.
+        # However, EasyOCR has its own internal contrast and binarization filters 
+        # which usually outperform aggressive manual CV2 CLAHE/Denoising that can wash out text.
+        # We will return the resized BGR crop directly to let EasyOCR handle the color channels natively.
         
-        # CLAHE (Contrast Limited Adaptive Histogram Equalization)
-        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))
-        enhanced = clahe.apply(gray)
-        
-        # Basic denoising
-        denoised = cv2.fastNlMeansDenoising(enhanced, None, 10, 7, 21)
-        
-        return denoised
+        return resized

@@ -4,6 +4,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.api.router import api_router
 from app.services.intelligence.processor import event_processor
+from app.services.streaming.manager import stream_manager
+from sqlalchemy.future import select
+from sqlalchemy import text
+from app.core.database import AsyncSessionLocal
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -31,4 +35,20 @@ app.include_router(api_router, prefix="/api")
 
 @app.get("/health")
 async def health_check():
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "streaming": stream_manager.get_aggregate_status()
+    }
+
+@app.get("/ready")
+async def ready_check():
+    try:
+        # Check Database
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("SELECT 1"))
+            
+        # Return 200 OK
+        return {"status": "ready", "database": "connected"}
+    except Exception as e:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=503, detail=f"Service unavailable: {e}")

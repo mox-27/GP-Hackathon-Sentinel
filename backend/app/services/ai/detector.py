@@ -126,6 +126,7 @@ class YOLODetector(DetectorModel):
                 "conf": self.conf,
                 "classes": list(self.vehicle_classes.keys()),
                 "persist": True,
+                "tracker": "bytetrack.yaml",
                 "verbose": False
             }
             if self.device and self.device.lower() != "auto":

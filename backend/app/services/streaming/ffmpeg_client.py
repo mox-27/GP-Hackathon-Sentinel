@@ -17,24 +17,27 @@ class FFmpegRTSPClient:
         self.process: Optional[asyncio.subprocess.Process] = None
         self._stderr_task: Optional[asyncio.Task] = None
 
-    async def start(self):
-        cmd = [
-            "ffmpeg"
-        ]
+    def _build_command(self) -> list:
+        cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error"]
         
+        # If it's a static demo file, loop it and read at native framerate
+        if self.rtsp_url.endswith('.mp4'):
+            cmd.extend(["-re", "-stream_loop", "-1"])
+            
         if self.rtsp_url.startswith("rtsp://"):
             cmd.extend(["-rtsp_transport", "tcp"])
             
         cmd.extend([
             "-i", self.rtsp_url,
-            "-r", "15",
-            "-f", "image2pipe",
+            "-f", "rawvideo",
             "-pix_fmt", self.pix_fmt,
-            "-vcodec", "rawvideo",
-            "-an", # Disable audio
-            "-sn", # Disable subtitles
-            "-"
+            "-s", f"{self.width}x{self.height}",
+            "pipe:1"
         ])
+        return cmd
+
+    async def start(self):
+        cmd = self._build_command()
         
         # Hide sensitive URLs in logs
         safe_url = self.rtsp_url

@@ -40,6 +40,28 @@ async def sync_cameras(db: AsyncSession = Depends(get_db)):
     result = await service.sync_cameras()
     return result
 
+@router.post("/demo-setup", dependencies=[Depends(require_role(["ADMIN"]))])
+async def setup_demo(db: AsyncSession = Depends(get_db)):
+    # Inject a deterministic demo camera for hackathon presentation
+    demo_cam = Camera(
+        id="demo-001",
+        name="Demo Highway Cam",
+        location="Intersection 42",
+        rtsp_url="https://raw.githubusercontent.com/intel-iot-devkit/sample-videos/master/person-bicycle-car-detection.mp4",
+        status="ACTIVE"
+    )
+    repo = CameraRepository(db)
+    # This acts as an upsert in most DBs, but let's just use the repo's upsert method
+    from app.schemas.camera import SentinelCameraDTO
+    dto = SentinelCameraDTO(
+        id="demo-001",
+        name="Demo Highway Cam",
+        location="Intersection 42",
+        rtsp_url="https://raw.githubusercontent.com/intel-iot-devkit/sample-videos/master/person-bicycle-car-detection.mp4"
+    )
+    await repo.upsert_cameras([dto])
+    return {"message": "Demo camera demo-001 injected successfully"}
+
 @router.get("/stream/status", dependencies=[Depends(require_role(["ADMIN", "INVESTIGATOR", "OPERATOR", "VIEWER"]))])
 async def get_stream_manager_status():
     return stream_manager.get_aggregate_status()

@@ -27,6 +27,10 @@ export async function syncCameras(auth: Record<string, string>) {
   return request<{ total: number; inserted: number; updated: number }>('/api/cameras/sync', { method: 'POST', headers: authHeaders(auth) });
 }
 
+export async function setupDemo(auth: Record<string, string>) {
+  return request<{ message: string }>('/api/cameras/demo-setup', { method: 'POST', headers: authHeaders(auth) });
+}
+
 export async function getStreamStatus(auth: Record<string, string>) {
   return request<Record<string, any>>('/api/cameras/stream/status', { headers: authHeaders(auth) });
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getCameras, syncCameras, startStream, stopStream, type Camera } from '../services/api';
+import { getCameras, syncCameras, startStream, stopStream, setupDemo, type Camera } from '../services/api';
 import Header from '../components/Header';
 import { useAuth } from '../context/AuthContext';
 
@@ -27,6 +27,16 @@ export default function CamerasPage() {
     setSyncing(true);
     try {
       await syncCameras(authHeader());
+      await fetchCameras();
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleDemoSetup = async () => {
+    setSyncing(true);
+    try {
+      await setupDemo(authHeader());
       await fetchCameras();
     } finally {
       setSyncing(false);
@@ -72,9 +82,14 @@ export default function CamerasPage() {
             <input placeholder="Search cameras..." value={filter} onChange={e => setFilter(e.target.value)} />
           </div>
           {canManage && (
-            <button className="btn btn-primary" onClick={handleSync} disabled={syncing}>
-              {syncing ? '⟳ Syncing...' : '🔄 Sync Cameras'}
-            </button>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button className="btn btn-secondary" onClick={handleDemoSetup} disabled={syncing}>
+                🎬 Demo Data
+              </button>
+              <button className="btn btn-primary" onClick={handleSync} disabled={syncing}>
+                {syncing ? '⟳ Syncing...' : '🔄 Sync Cameras'}
+              </button>
+            </div>
           )}
         </div>
 

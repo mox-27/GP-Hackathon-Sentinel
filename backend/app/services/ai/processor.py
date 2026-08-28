@@ -11,6 +11,7 @@ from app.services.ai.anpr.ocr import EasyOCREngine
 from app.services.ai.anpr.normalizer import PlateNormalizer
 from app.services.ai.anpr.models import ANPRObservation
 from app.services.intelligence.processor import event_processor
+from app.services.ai.model_registry import ModelRegistry
 from app.core.config import settings
 import cv2
 import copy
@@ -27,12 +28,14 @@ class AIProcessor:
         self.camera_id = camera_id
         self.worker = worker
         self.queue = worker.queue
-        self.detector = YOLODetector()
         
-        # ANPR Pipeline
-        self.plate_detector = YOLOPlateDetector()
+        # We don't instantiate models here anymore.
+        # They will be fetched from ModelRegistry in _process_loop
+        self.detector = None
+        self.plate_detector = None
+        self.ocr_engine = None
+        
         self.preprocessor = PlatePreprocessor()
-        self.ocr_engine = EasyOCREngine()
         self.normalizer = PlateNormalizer()
         
         self.target_fps = settings.AI_INFERENCE_FPS
@@ -90,15 +93,14 @@ class AIProcessor:
             self.worker.new_annotated_frame_cond.notify_all()
 
     async def _process_loop(self):
-        # Initial load to avoid stalling on first frame
+        # Fetch the singleton models, which lazily loads them globally
         try:
-            # We must load it in thread since it's blocking
-            await asyncio.to_thread(self.detector.load)
-            await asyncio.to_thread(self.plate_detector.load)
-            await asyncio.to_thread(self.ocr_engine.load)
+            registry = await ModelRegistry.get_instance()
+            self.detector = registry.detector
+            self.plate_detector = registry.plate_detector
+            self.ocr_engine = registry.ocr_engine
         except Exception as e:
-            logger.error(f"AI load failed for {self.camera_id}: {e}")
-            # If load fails, we still loop to consume queue and avoid memory leaks
+            logger.error(f"Failed to acquire global AI models for {self.camera_id}: {e}")
             
         while self.running:
             try:
