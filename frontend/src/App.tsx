@@ -1,36 +1,53 @@
-import { useState, useEffect } from 'react';
-import './App.css';
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import Sidebar from './components/Sidebar';
+import LoginPage from './pages/LoginPage';
+import DashboardPage from './pages/DashboardPage';
+import CamerasPage from './pages/CamerasPage';
+import AlertsPage from './pages/AlertsPage';
+import InvestigationsPage from './pages/InvestigationsPage';
+import WatchlistsPage from './pages/WatchlistsPage';
+import HealthPage from './pages/HealthPage';
 
-function App() {
-  const [status, setStatus] = useState<string>("Connecting...");
-
-  useEffect(() => {
-    fetch("http://localhost:8000/health")
-      .then((res) => {
-        if (!res.ok) throw new Error("Network response was not ok");
-        return res.json();
-      })
-      .then((data) => {
-        if (data.status === "ok") {
-          setStatus("Connected");
-        } else {
-          setStatus("Error: " + JSON.stringify(data));
-        }
-      })
-      .catch((err) => {
-        setStatus("Disconnected (" + err.message + ")");
-      });
-  }, []);
+function ProtectedLayout() {
+  const { role } = useAuth();
+  if (!role) return <Navigate to="/login" replace />;
 
   return (
-    <div className="App">
-      <header className="App-header">
-        <h1>Sentinel</h1>
-        <p>Gujarat Police CCTV Intelligence Platform</p>
-        <p>Backend Status: <strong>{status}</strong></p>
-      </header>
+    <div className="app-layout">
+      <Sidebar />
+      <main className="app-main">
+        <Outlet />
+      </main>
     </div>
   );
 }
 
-export default App;
+function AppRoutes() {
+  const { role } = useAuth();
+
+  return (
+    <Routes>
+      <Route path="/login" element={role ? <Navigate to="/" replace /> : <LoginPage />} />
+      <Route element={<ProtectedLayout />}>
+        <Route path="/" element={<DashboardPage />} />
+        <Route path="/cameras" element={<CamerasPage />} />
+        <Route path="/alerts" element={<AlertsPage />} />
+        <Route path="/investigations" element={<InvestigationsPage />} />
+        <Route path="/watchlists" element={<WatchlistsPage />} />
+        <Route path="/health" element={<HealthPage />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}

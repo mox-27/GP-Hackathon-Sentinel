@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from typing import Dict
+from typing import Dict, Optional
 from app.services.streaming.worker import CameraWorker
 from app.services.streaming.models import AggregateHealthState, WorkerState
 from app.services.ai.processor import AIProcessor
@@ -32,7 +32,7 @@ class StreamManager:
         self.workers[camera_id] = worker
         self.state = self._evaluate_health()
         
-        processor = AIProcessor(camera_id, worker.queue)
+        processor = AIProcessor(camera_id, worker)
         self.processors[camera_id] = processor
         
         worker.start()
@@ -101,6 +101,9 @@ class StreamManager:
         if not worker:
             return {"status": "not_managed"}
         return worker.get_health()
+
+    def get_worker(self, camera_id: str) -> Optional[CameraWorker]:
+        return self.workers.get(camera_id)
 
 # Global singleton
 stream_manager = StreamManager()

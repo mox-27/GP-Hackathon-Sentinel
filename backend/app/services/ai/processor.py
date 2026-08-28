@@ -12,6 +12,8 @@ from app.services.ai.anpr.normalizer import PlateNormalizer
 from app.services.ai.anpr.models import ANPRObservation
 from app.services.intelligence.processor import event_processor
 from app.core.config import settings
+import cv2
+import copy
 import uuid
 
 logger = logging.getLogger("uvicorn.error")
@@ -21,9 +23,10 @@ class AIProcessor:
     Consumes frames from a CameraWorker's FrameQueue, applies FPS sampling,
     and executes AI inference using an isolated detector.
     """
-    def __init__(self, camera_id: str, queue: FrameQueue):
+    def __init__(self, camera_id: str, worker):
         self.camera_id = camera_id
-        self.queue = queue
+        self.worker = worker
+        self.queue = worker.queue
         self.detector = YOLODetector()
         
         # ANPR Pipeline
@@ -41,6 +44,11 @@ class AIProcessor:
         self.frames_processed = 0
         self.frames_skipped = 0
         self.last_inference_time = 0.0
+        
+        # Cache for smooth intelligent streaming
+        self.last_detections = []
+        self.last_active_tracks = []
+        self.last_plates = []
 
     def start(self):
         if not self.running:
@@ -57,6 +65,29 @@ class AIProcessor:
             except asyncio.CancelledError:
                 pass
             logger.info(f"Stopped AIProcessor for camera {self.camera_id}")
+
+    async def _push_annotated_frame(self, frame, detections, active_tracks, plates):
+        annotated_image = frame.data.copy()
+        
+        for det in detections:
+            bbox = det.bounding_box
+            cv2.rectangle(annotated_image, (bbox.x1, bbox.y1), (bbox.x2, bbox.y2), (0, 255, 255), 2)
+            cv2.putText(annotated_image, f"{det.class_name} {det.confidence:.2f}", (bbox.x1, max(0, bbox.y1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1)
+            
+        for track in active_tracks:
+            bbox = track.current_bbox
+            cv2.rectangle(annotated_image, (bbox.x1, bbox.y1), (bbox.x2, bbox.y2), (0, 255, 0), 2)
+            
+        for p in plates:
+            tid, text, px1, py1, px2, py2 = p
+            cv2.rectangle(annotated_image, (px1, py1), (px2, py2), (0, 0, 255), 2)
+            cv2.putText(annotated_image, text, (px1, py1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 255), 2)
+            
+        annotated_frame = copy.copy(frame)
+        annotated_frame.data = annotated_image
+        self.worker.latest_annotated_frame = annotated_frame
+        async with self.worker.new_annotated_frame_cond:
+            self.worker.new_annotated_frame_cond.notify_all()
 
     async def _process_loop(self):
         # Initial load to avoid stalling on first frame
@@ -78,6 +109,7 @@ class AIProcessor:
                 # Check sampling rate
                 if current_time - self.last_inference_time < self.frame_interval:
                     self.frames_skipped += 1
+                    await self._push_annotated_frame(frame, self.last_detections, self.last_active_tracks, self.last_plates)
                     continue
                     
                 self.last_inference_time = current_time
@@ -99,6 +131,10 @@ class AIProcessor:
                 # TODO: Dispatch AIResult to downstream Event bus or ANPR phase
                 active_tracks = [t for t in tracks if t.state == 'ACTIVE']
                 logger.info(f"AI [{self.camera_id}] processed frame {frame.frame_number}. Detections: {len(detections)}. Active tracks: {len(active_tracks)}")
+                
+                self.last_detections = detections
+                self.last_active_tracks = active_tracks
+                self.last_plates = []
                 
                 # --- ANPR Pipeline ---
                 for track in active_tracks:
@@ -162,6 +198,10 @@ class AIProcessor:
                                 "detection_confidence": getattr(track, "confidence", 0.0),
                                 "plate_detection_confidence": plate_conf
                             })
+                            
+                        self.last_plates.append((track.track_id, norm_text, x1+px1, y1+py1, x1+px2, y1+py2))
+                        
+                await self._push_annotated_frame(frame, self.last_detections, self.last_active_tracks, self.last_plates)
                     
             except asyncio.CancelledError:
                 break

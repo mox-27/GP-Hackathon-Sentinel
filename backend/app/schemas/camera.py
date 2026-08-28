@@ -30,6 +30,7 @@ class CameraResponse(BaseModel):
     name: Optional[str] = None
     location: Optional[str] = None
     live: Optional[bool] = None
+    stream_status: Optional[str] = None
     codec: Optional[str] = None
     width: Optional[int] = None
     height: Optional[int] = None

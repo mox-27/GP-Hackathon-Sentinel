@@ -27,6 +27,7 @@ class FFmpegRTSPClient:
             
         cmd.extend([
             "-i", self.rtsp_url,
+            "-r", "15",
             "-f", "image2pipe",
             "-pix_fmt", self.pix_fmt,
             "-vcodec", "rawvideo",

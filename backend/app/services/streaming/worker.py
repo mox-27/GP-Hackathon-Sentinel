@@ -24,6 +24,12 @@ class CameraWorker:
         self.last_frame_time: Optional[float] = None
         self.queue = FrameQueue(maxsize=settings.STREAM_QUEUE_SIZE)
         
+        self.latest_frame: Optional[Frame] = None
+        self.new_frame_cond = asyncio.Condition()
+        
+        self.latest_annotated_frame: Optional[Frame] = None
+        self.new_annotated_frame_cond = asyncio.Condition()
+        
         self._task: Optional[asyncio.Task] = None
         self._stop_event = asyncio.Event()
 
@@ -103,6 +109,9 @@ class CameraWorker:
                     )
                     
                     self.queue.put_nowait(frame)
+                    self.latest_frame = frame
+                    async with self.new_frame_cond:
+                        self.new_frame_cond.notify_all()
                     frame_number += 1
                 
                 if client:
